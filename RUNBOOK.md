@@ -118,8 +118,12 @@ powershell -ExecutionPolicy Bypass -File .\Run-NHL-Cues.ps1 -GameId 2024020001 -
 ### D) Direct Python run (advanced)
 
 ```powershell
-.\.venv\Scripts\python.exe .\nhl_live_reaper_cues_Version11.py 2024020001 --send-hotkey
+.\.venv\Scripts\python.exe .\nhl_live_reaper_cues_Version11.py 2024020001 --send-osc
 ```
+
+For one-time REAPER OSC setup and delivery limitations, see **Send background
+markers** in `RUNBOOK-PROD-A-1.md`. The older `--send-hotkey` option sends M
+and brings REAPER to the front.
 
 ---
 
