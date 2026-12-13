@@ -3,6 +3,8 @@ import json
 import time
 import hashlib
 import argparse
+import socket
+import struct
 import requests # type: ignore
 from datetime import datetime, timezone
 
@@ -22,6 +24,8 @@ DEFAULT_POLL_SECONDS = 2
 WRITE_JSON_DEBUG = False
 
 REAPER_WINDOW_TITLE_CONTAINS = "REAPER"
+REAPER_OSC_PORT = 8000
+REAPER_INSERT_MARKER_ACTION = 40157
 
 CUE_CSV_TEMPLATE = "nhl_cues_{game_id}.csv"
 SEEN_JSON_TEMPLATE = "seen_{game_id}.json"
@@ -108,6 +112,29 @@ def send_reaper_marker_key():
     except Exception as e:
         print(f"Failed to send 'M' to Reaper: {e}")
         return False
+
+
+def send_reaper_marker_osc(port):
+    # OSC strings are null-terminated and padded to a four-byte boundary.
+    message = b"/action\0" + b",i\0\0" + struct.pack(">i", REAPER_INSERT_MARKER_ACTION)
+    try:
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
+            sock.sendto(message, ("127.0.0.1", port))
+        print(f"OSC marker command sent to 127.0.0.1:{port} (delivery not confirmed)")
+        return True
+    except OSError as e:
+        print(f"Failed to send OSC marker command: {e}")
+        return False
+
+
+def osc_port(value):
+    try:
+        port = int(value)
+    except ValueError:
+        raise argparse.ArgumentTypeError("OSC port must be an integer")
+    if not 1 <= port <= 65535:
+        raise argparse.ArgumentTypeError("OSC port must be between 1 and 65535")
+    return port
 
 
 def fetch_json(url):
@@ -354,10 +381,13 @@ def main():
     parser = argparse.ArgumentParser(description="Watch NHL play-by-play and mark saves in Reaper.")
     parser.add_argument("game_id", help="NHL game ID, e.g. 2024020001")
     parser.add_argument("--poll", type=float, default=DEFAULT_POLL_SECONDS, help="Polling interval in seconds")
-    parser.add_argument("--send-hotkey", action="store_true", help="Send 'M' to Reaper on save events")
+    marker_method = parser.add_mutually_exclusive_group()
+    marker_method.add_argument("--send-hotkey", action="store_true", help="Focus Reaper and send 'M' on save events")
+    marker_method.add_argument("--send-osc", action="store_true", help="Send a background OSC marker command on save events")
+    parser.add_argument("--osc-port", type=osc_port, default=REAPER_OSC_PORT, help="Reaper OSC local listen port (default: 8000)")
     parser.add_argument("--from-start", action="store_true", help="Process all existing plays instead of live-only start")
     parser.add_argument("--debug-json", action="store_true", help="Write latest raw response to debug JSON file")
-    parser.add_argument("--marker-delay", type=float, default=0.0, help="Delay in seconds after each marker key send")
+    parser.add_argument("--marker-delay", type=float, default=0.0, help="Delay in seconds after each marker command")
     args = parser.parse_args()
 
     game_id = args.game_id
@@ -370,6 +400,7 @@ def main():
     print(f"Watching NHL game {game_id}")
     print(f"Polling every {args.poll} seconds")
     print(f"Send 'M' to Reaper: {args.send_hotkey}")
+    print(f"Send OSC to Reaper: {args.send_osc}" + (f" (port {args.osc_port})" if args.send_osc else ""))
     print(f"Live-only start: {not args.from_start}")
     print(f"Cue CSV: {cue_csv}")
 
@@ -420,8 +451,10 @@ def main():
                     marker_key_sent = False
                     if args.send_hotkey:
                         marker_key_sent = send_reaper_marker_key()
-                        if args.marker_delay > 0:
-                            time.sleep(args.marker_delay)
+                    elif args.send_osc:
+                        send_reaper_marker_osc(args.osc_port)
+                    if (args.send_hotkey or args.send_osc) and args.marker_delay > 0:
+                        time.sleep(args.marker_delay)
 
                     append_cue(cue_csv, nplay, marker_name, marker_key_sent)
 

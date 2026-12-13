@@ -90,7 +90,31 @@ powershell -ExecutionPolicy Bypass -File .\Run-NHL-Cues.ps1 -GameId 2024020001 -
 .\.venv\Scripts\python.exe .\nhl_live_reaper_cues_Version11.py 2024020001 --from-start
 ```
 
-- Send marker key to Reaper when save events occur:
+- Send background markers to REAPER when save events occur:
+
+First, in REAPER open **Options > Preferences > Control/OSC/web**, add an
+**OSC (Open Sound Control)** surface using the default pattern, select a local
+listen port of **8000**, and enable **Allow binding messages to REAPER actions
+and FX learn**. If port 8000 is in use, choose another port in REAPER and pass
+it with `--osc-port`.
+
+```powershell
+.\.venv\Scripts\python.exe .\nhl_live_reaper_cues_Version11.py 2024020001 --send-osc
+```
+
+Or use `-SendOsc` with `Run-NHL-Cues.ps1` (and `-OscPort` if needed). The
+interactive launcher also offers OSC. This sends REAPER's **Markers: Insert
+marker at current position** action (40157) on the same PC without changing
+the active window. It does not create before/after markers. OSC uses UDP, so
+the script cannot confirm that REAPER received the command: test with REAPER
+recording and another window active before relying on it. The existing CSV
+column `marker_key_sent` remains `False` for OSC because no key was sent.
+Markers still reflect detection time, which can lag the actual play.
+For live recording, answer **n** when the launcher asks whether to process full
+history. Using `--from-start` with a marker option sends commands for historical
+plays at the current recording position, not at their original times.
+
+- Alternatively, send the M key (this brings REAPER to the front):
 
 ```powershell
 .\.venv\Scripts\python.exe .\nhl_live_reaper_cues_Version11.py 2024020001 --send-hotkey

@@ -2,6 +2,9 @@ param(
     [string]$GameId,
     [switch]$FromStart,
     [switch]$SendHotkey,
+    [switch]$SendOsc,
+    [ValidateRange(1, 65535)]
+    [int]$OscPort = 8000,
     [double]$Poll = 2,
     [double]$MarkerDelay = 0.0
 )
@@ -42,10 +45,21 @@ if (-not $PSBoundParameters.ContainsKey('FromStart')) {
     }
 }
 
-if (-not $PSBoundParameters.ContainsKey('SendHotkey')) {
-    $hotkeyAnswer = Read-Host "Send marker hotkey to Reaper? (y/n, default n)"
-    if ($hotkeyAnswer.Trim().ToLower() -eq 'y') {
-        $SendHotkey = $true
+if ($SendHotkey -and $SendOsc) {
+    Write-Host 'Choose either SendHotkey or SendOsc, not both.' -ForegroundColor Red
+    exit 1
+}
+
+if (-not $PSBoundParameters.ContainsKey('SendHotkey') -and -not $PSBoundParameters.ContainsKey('SendOsc')) {
+    $oscAnswer = Read-Host 'Send background OSC markers to Reaper? (y/n, default n)'
+    if ($oscAnswer.Trim().ToLower() -eq 'y') {
+        $SendOsc = $true
+    }
+    else {
+        $hotkeyAnswer = Read-Host "Send marker hotkey to Reaper? This brings Reaper to the front. (y/n, default n)"
+        if ($hotkeyAnswer.Trim().ToLower() -eq 'y') {
+            $SendHotkey = $true
+        }
     }
 }
 
@@ -55,6 +69,9 @@ if ($FromStart) {
 }
 if ($SendHotkey) {
     $argsList += '--send-hotkey'
+}
+if ($SendOsc) {
+    $argsList += @('--send-osc', '--osc-port', $OscPort.ToString())
 }
 
 Write-Host ''
